@@ -82,6 +82,10 @@
         user-select: none;
       }
 
+      .month-label.tabs { display: flex; gap: 8px; padding: 6px; }
+      .month-tab { flex: 1; padding: 6px 10px; border-radius: 8px; font-weight: 600; font-size: .88rem; color: var(--muted); }
+      .month-tab.is-active { background: var(--primary); color: #fff; }
+
       /* ---------- 日期橫向捲動列 ---------- */
       .date-strip { 
         display: flex; gap: 6px; overflow-x: auto; padding: 2px 2px 6px; 
@@ -217,6 +221,10 @@
             year: 2026, month: 11,
             codes: "例,A1,A1,休,A3,A3,A3,例,C3,休,年,C2,例,年,C3,休,C2,C2,例,C2,C3,C2,休,A1,A1,例,C3,C3,C2,年".split(","),
           },
+          "2026-12": {
+            year: 2026, month: 12,
+            codes: "C3,休,C3,年,C2,例,C2,休,A1,A1,A1,例,C3,C2,C2,休,A4,A1,A1,例,A3,A3,休,C2,年,C3,例,休,A1,國,C3".split(","),
+          },
         };
 
         const settings = { codeMap: DEFAULT_CODE_MAP };
@@ -251,18 +259,44 @@
             return ay * 100 + am - (by * 100 + bm);
           });
         }
+        // 已過去的月份自動隱藏（只顯示當月與之後的月份）
+        function visibleKeys() {
+          const now = taipeiToday();
+          const nowVal = now.year * 100 + now.month;
+          const all = sortedKeys();
+          const vis = all.filter(k => { const [y, m] = k.split("-").map(Number); return y * 100 + m >= nowVal; });
+          return vis.length ? vis : all.slice(-1);
+        }
         function pickDefaultKey() {
           const now = taipeiToday();
           const nowVal = now.year * 100 + now.month;
-          const keys = sortedKeys();
+          const keys = visibleKeys();
           if (schedules[keyOf(now.year, now.month)]) return keyOf(now.year, now.month);
           const upcoming = keys.find(k => { const [y, m] = k.split("-").map(Number); return y * 100 + m >= nowVal; });
           return upcoming || keys[keys.length - 1] || keys[0];
         }
 
         function renderMonthLabel() {
-          const s = currentSchedule();
-          el.monthLabel.textContent = `${s.year} 年 ${s.month} 月`;
+          const keys = visibleKeys();
+          el.monthLabel.replaceChildren();
+          if (keys.length <= 1) {
+            el.monthLabel.classList.remove("tabs");
+            const s = currentSchedule();
+            el.monthLabel.textContent = `${s.year} 年 ${s.month} 月`;
+            return;
+          }
+          el.monthLabel.classList.add("tabs");
+          keys.forEach(k => {
+            const sc = schedules[k];
+            const b = document.createElement("button");
+            b.className = "month-tab" + (k === currentKey ? " is-active" : "");
+            b.textContent = `${sc.year} 年 ${sc.month} 月`;
+            b.addEventListener("click", () => {
+              currentKey = k; currentDay = null;
+              renderMonthLabel(); renderStatus();
+            });
+            el.monthLabel.appendChild(b);
+          });
         }
 
         function currentSchedule() { return schedules[currentKey]; }
